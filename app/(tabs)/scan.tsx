@@ -10,10 +10,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/Colors';
 import { useThemeColors, useColorScheme } from '@/hooks/useTheme';
 import { Spacing, BorderRadius, FontSize, FontWeight, Shadow } from '@/constants/Theme';
-import { getRiskColor, getRiskLabel } from '@/constants/Lesions';
+import { getRiskColor, getRiskLabel, LESION_TYPES } from '@/constants/Lesions';
 import Card from '@/components/ui/Card';
 import Histogram, { CircularGauge, ColorSwatchRow } from '@/components/ui/Histogram';
-import { useScanContext, generatePredictions, generateImageStats, generateABCDEScore, ScanResult } from '@/contexts/ScanContext';
+import { useScanContext, generatePredictions, generateImageStats, generateABCDEScore, ScanResult, ScanPrediction } from '@/contexts/ScanContext';
+import { predictImage, isBackendAvailable, PredictionResponse } from '@/services/ApiService';
 
 const { width } = Dimensions.get('window');
 
@@ -60,14 +61,67 @@ export default function ScanScreen() {
     }
   };
 
-  const analyzeImage = () => {
+  /**
+   * Map API prediction response to the app's ScanPrediction[] format.
+   * Matches each API class code to the LESION_TYPES constants.
+   */
+  const mapApiPredictions = (apiResponse: PredictionResponse): ScanPrediction[] => {
+    return apiResponse.predictions.map((pred) => {
+      const lesion = LESION_TYPES.find(l => l.code === pred.code);
+      if (!lesion) {
+        // Fallback for unknown codes
+        return {
+          id: pred.code,
+          code: pred.code,
+          name: pred.code,
+          nameFr: pred.code,
+          confidence: pred.confidence,
+          riskLevel: 'benign' as const,
+          icon: '❓',
+          descriptionFr: 'Type inconnu',
+          recommendationFr: 'Consultez un dermatologue.',
+        };
+      }
+      return {
+        id: lesion.id,
+        code: lesion.code,
+        name: lesion.name,
+        nameFr: lesion.nameFr,
+        confidence: pred.confidence,
+        riskLevel: lesion.riskLevel,
+        icon: lesion.icon,
+        descriptionFr: lesion.descriptionFr,
+        recommendationFr: lesion.recommendationFr,
+      };
+    });
+  };
+
+  const analyzeImage = async () => {
     if (!image) return;
     setAnalyzing(true); setResults(null); setScanResult(null);
     progressAnim.setValue(0);
-    Animated.timing(progressAnim, { toValue: 1, duration: 2500, useNativeDriver: false }).start();
+    Animated.timing(progressAnim, { toValue: 1, duration: 4000, useNativeDriver: false }).start();
 
-    setTimeout(() => {
-      const preds = generatePredictions();
+    try {
+      // Try the real model backend first
+      const backendUp = await isBackendAvailable();
+      let preds: ScanPrediction[];
+
+      if (backendUp) {
+        console.log('🔬 Using real model backend...');
+        const apiResponse = await predictImage(image);
+        preds = mapApiPredictions(apiResponse);
+        console.log(`✅ Model prediction: ${apiResponse.top_class} (${(apiResponse.top_confidence * 100).toFixed(1)}%), rule: ${apiResponse.rule_applied}`);
+      } else {
+        console.log('⚠️ Backend unavailable, using simulated predictions');
+        Alert.alert(
+          'Mode hors-ligne',
+          'Le serveur IA n\'est pas accessible. Les résultats affichés sont simulés.',
+          [{ text: 'Compris' }]
+        );
+        preds = generatePredictions();
+      }
+
       const imgStats = generateImageStats();
       const abcde = generateABCDEScore(preds);
       const scan: ScanResult = {
@@ -86,7 +140,15 @@ export default function ScanScreen() {
       addScan(scan);
       resultFade.setValue(0);
       Animated.timing(resultFade, { toValue: 1, duration: 500, useNativeDriver: true }).start();
-    }, 2800);
+    } catch (error) {
+      console.error('❌ Analysis error:', error);
+      setAnalyzing(false);
+      Alert.alert(
+        'Erreur d\'analyse',
+        'Impossible d\'analyser l\'image. Vérifiez votre connexion et réessayez.',
+        [{ text: 'OK' }]
+      );
+    }
   };
 
   const resetScan = () => { setImage(null); setResults(null); setScanResult(null); setShowStats(false); };

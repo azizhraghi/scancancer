@@ -1,0 +1,12 @@
+{
+    "accuracy": 0.9306733167082294,
+    "mel_recall": 0.9327354260089686,
+    "bcc_recall": 0.8640776699029126,
+    "nv_recall": 0.9731543624161074,
+    "rules": {
+        "bcc": "class1 == 1 and conf1 > 0.68",
+        "melanoma": "class2 == 4 and conf2 < 0.8 and class1 == 4",
+        "akiec": "class2 == 0 and conf2 < 0.8 and class1 == 0",
+        "low_confidence": "conf2 < 0.9245"
+    }
+}

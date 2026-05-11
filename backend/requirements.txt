@@ -1,0 +1,7 @@
+flask>=3.0
+flask-cors>=4.0
+tensorflow>=2.21
+tf_keras>=2.21
+Pillow>=10.0
+numpy>=1.26
+requests>=2.31

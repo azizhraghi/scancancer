@@ -39,3 +39,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Backend model files (too large for GitHub, download separately)
+backend/model/*.pkl
+backend/model/*.h5
+backend/model/_temp_*
+__pycache__/
+*.pyc
